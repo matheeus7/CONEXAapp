@@ -14,8 +14,14 @@ public class ConexaoForm {
     @NotNull(message = "Escolha o nível de acesso.")
     private NivelPermissao nivel = NivelPermissao.VISUALIZADOR;
 
+    /** Último dia em que a conexão vale (RF16). Vazio significa sem expiração. */
+    @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+    private java.time.LocalDate expiraEm;
+
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email == null ? null : email.trim(); }
     public NivelPermissao getNivel() { return nivel; }
     public void setNivel(NivelPermissao nivel) { this.nivel = nivel; }
+    public java.time.LocalDate getExpiraEm() { return expiraEm; }
+    public void setExpiraEm(java.time.LocalDate expiraEm) { this.expiraEm = expiraEm; }
 }

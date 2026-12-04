@@ -10,6 +10,7 @@
     </div>
     <div class="acoes" th:if="${souDono}">
       <a class="btn" th:href="@{/areas/{id}/conexoes(id=${area.id})}"><svg class="icone" aria-hidden="true"><use href="#i-pessoas"/></svg>Conexões</a>
+      <a class="btn" th:href="@{/areas/{id}/carga(id=${area.id})}"><svg class="icone" aria-hidden="true"><use href="#i-radar"/></svg>Carga da equipe</a>
       <a class="btn" th:href="@{/areas/{id}/editar(id=${area.id})}">Renomear</a>
       <a class="btn perigo" th:href="@{/areas/{id}/excluir(id=${area.id})}">Excluir</a>
     </div>

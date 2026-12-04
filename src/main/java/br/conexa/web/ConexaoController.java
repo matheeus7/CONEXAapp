@@ -41,7 +41,9 @@ public class ConexaoController {
             return tela(areaId, modelo);
         }
         try {
-            ConexaoResumo nova = conexoes.conectar(idDe(modelo), areaId, form.getEmail(), form.getNivel());
+            java.time.LocalDateTime expiraEm = form.getExpiraEm() == null
+                    ? null : form.getExpiraEm().plusDays(1).atStartOfDay(); // vale até o fim do dia escolhido
+            ConexaoResumo nova = conexoes.conectar(idDe(modelo), areaId, form.getEmail(), form.getNivel(), expiraEm);
             redirecionamento.addFlashAttribute("aviso", nova.nome() + " agora está conectada a esta Área.");
             return "redirect:/areas/" + areaId + "/conexoes";
         } catch (ConexaoInvalidaException e) {

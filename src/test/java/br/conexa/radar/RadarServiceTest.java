@@ -1,6 +1,7 @@
 package br.conexa.radar;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -8,11 +9,14 @@ import static org.mockito.Mockito.when;
 
 import br.conexa.areas.porta.AreaPort;
 import br.conexa.areas.porta.AreaResumo;
+import br.conexa.autenticacao.porta.PessoaResumo;
+import br.conexa.conexoes.porta.AcessoNegadoException;
 import br.conexa.conexoes.nucleo.ConexaoRepositorio;
 import br.conexa.conexoes.nucleo.PoliticaDeAcessoService;
 import br.conexa.eventos.porta.EventoPort;
 import br.conexa.eventos.porta.EventoResumo;
 import br.conexa.radar.nucleo.RadarService;
+import br.conexa.radar.porta.ComparacaoCarga;
 import br.conexa.radar.porta.IndiceCarga;
 import br.conexa.tarefas.porta.Prioridade;
 import br.conexa.tarefas.porta.StatusTarefa;
@@ -53,6 +57,11 @@ class RadarServiceTest {
 
     private TarefaResumo tarefa(Prioridade prioridade, LocalDateTime prazo) {
         return new TarefaResumo(1L, 100L, "Tarefa", null, prazo, prioridade, StatusTarefa.PENDENTE, ANA,
+                prazo.isBefore(AGORA));
+    }
+
+    private TarefaResumo tarefaDe(Long responsavel, Prioridade prioridade, LocalDateTime prazo) {
+        return new TarefaResumo(1L, 100L, "Tarefa", null, prazo, prioridade, StatusTarefa.PENDENTE, responsavel,
                 prazo.isBefore(AGORA));
     }
 
@@ -166,5 +175,35 @@ class RadarServiceTest {
         tarefasAtivas(tarefa(Prioridade.ALTA, AGORA.minusDays(1)), tarefa(Prioridade.BAIXA, AGORA.plusDays(3)));
 
         assertThat(radar.calcularIndice(ANA)).isEqualTo(radar.calcularIndice(ANA));
+    }
+
+    @Test
+    @DisplayName("CT-096 Radar Compartilhado mostra a carga de cada pessoa e sugere redistribuição acima de 20 pontos")
+    void compararCarga() {
+        when(areas.buscar(ANA, 100L)).thenReturn(minhaArea);
+        PessoaResumo ana = new PessoaResumo(ANA, "Ana", "ana@exemplo.com");
+        PessoaResumo bruno = new PessoaResumo(2L, "Bruno", "bruno@exemplo.com");
+        when(tarefas.responsaveisPossiveis(ANA, 100L)).thenReturn(List.of(bruno, ana));
+        when(tarefas.listarDaArea(ANA, 100L)).thenReturn(List.of(
+                tarefaDe(ANA, Prioridade.ALTA, AGORA.plusDays(1)),
+                tarefaDe(ANA, Prioridade.ALTA, AGORA.plusDays(1)),
+                tarefaDe(ANA, Prioridade.ALTA, AGORA.plusDays(1))));
+
+        ComparacaoCarga comparacao = radar.compararCarga(ANA, 100L);
+
+        // 3 tarefas × (peso 3 + urgência 1) = 12 pontos; 12 × fator 4 = 48
+        assertThat(comparacao.pessoas().get(0).nome()).isEqualTo("Ana");
+        assertThat(comparacao.pessoas().get(0).indice()).isEqualTo(48);
+        assertThat(comparacao.pessoas().get(1).indice()).isZero();
+        assertThat(comparacao.sugestao().origemNome()).isEqualTo("Ana");
+        assertThat(comparacao.sugestao().destinoNome()).isEqualTo("Bruno");
+    }
+
+    @Test
+    @DisplayName("CT-097 quem não tem conexão com a Área não compara a carga da equipe")
+    void semAcessoNaoCompara() {
+        when(areas.buscar(2L, 200L)).thenReturn(areaDeLeitura);
+
+        assertThatThrownBy(() -> radar.compararCarga(2L, 200L)).isInstanceOf(AcessoNegadoException.class);
     }
 }

@@ -52,7 +52,12 @@
             <select id="nivel" th:field="*{nivel}">
               <option th:each="n : ${niveis}" th:value="${n}" th:text="${n.rotulo}">Visualizador</option>
             </select>
-            <span class="ajuda">Visualizador apenas vê. Colaborador também cria, edita, conclui e exclui tarefas e eventos.</span>
+            <span class="ajuda">Visualizador apenas vê. Responsável pode receber tarefas. Colaborador também cria e edita tarefas e eventos. Administrador também gere as conexões da Área.</span>
+          </div>
+          <div class="campo">
+            <label for="expiraEm">Expira em (opcional)</label>
+            <input id="expiraEm" type="date" th:field="*{expiraEm}" aria-describedby="ajuda-expira">
+            <span class="ajuda" id="ajuda-expira">Depois desta data, a pessoa perde o acesso e as tarefas voltam para o dono.</span>
           </div>
           <button class="btn primario" type="submit" data-ocupado="Conectando…">Conectar</button>
         </form>

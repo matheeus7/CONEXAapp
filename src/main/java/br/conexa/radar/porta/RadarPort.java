@@ -15,6 +15,9 @@ public interface RadarPort {
     /** Tarefas pendentes da pessoa com prazo vencido. */
     List<TarefaResumo> listarAtrasadas(Long pessoaId);
 
+    /** Radar Compartilhado (RF15): compara a carga das pessoas que podem ser responsáveis na Área. */
+    ComparacaoCarga compararCarga(Long pessoaId, Long areaId);
+
     /** Eventos em conflito de horário nos próximos 7 dias. */
     List<EventoResumo> detectarConflitos(Long pessoaId);
 }

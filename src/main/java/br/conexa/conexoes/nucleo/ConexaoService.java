@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +41,21 @@ public class ConexaoService implements ConexaoPort {
         this.relogio = relogio;
     }
 
+    /**
+     * RF16: revoga as Conexões vencidas, pelo mesmo caminho da revogação manual, para que as tarefas
+     * voltem ao dono. A política já nega o acesso expirado antes desta rotina rodar.
+     */
+    @Scheduled(fixedRate = 60_000)
+    @Transactional
+    public void revogarExpiradas() {
+        LocalDateTime agora = LocalDateTime.now(relogio);
+        for (Conexao c : conexoes.findByExpiraEmLessThanEqual(agora)) {
+            Long donoId = areas.donoDaArea(c.getAreaId());
+            eventos.publishEvent(new ConexaoRevogadaEvent(c.getAreaId(), c.getPessoaId(), donoId));
+            conexoes.delete(c);
+        }
+    }
+
     /** Observer: ao excluir uma Área, as Conexões dela somem, na mesma transação. */
     @EventListener
     @Transactional
@@ -49,8 +65,12 @@ public class ConexaoService implements ConexaoPort {
 
     @Override
     @Transactional
-    public ConexaoResumo conectar(Long donoId, Long areaId, String email, NivelPermissao nivel) {
-        exigirDono(donoId, areaId);
+    public ConexaoResumo conectar(Long donoId, Long areaId, String email, NivelPermissao nivel,
+                                  LocalDateTime expiraEm) {
+        exigirGerirConexoes(donoId, areaId);
+        if (expiraEm != null && !expiraEm.isAfter(LocalDateTime.now(relogio))) {
+            throw new ConexaoInvalidaException("A data de expiração precisa ser futura.");
+        }
         if (email == null || email.isBlank()) {
             throw new ConexaoInvalidaException("Informe o e-mail da pessoa.");
         }
@@ -65,14 +85,14 @@ public class ConexaoService implements ConexaoPort {
         if (conexoes.existsByAreaIdAndPessoaId(areaId, pessoa.id())) {
             throw new ConexaoInvalidaException("Essa pessoa já está conectada a esta Área.");
         }
-        Conexao nova = conexoes.save(new Conexao(areaId, pessoa.id(), nivel, LocalDateTime.now(relogio)));
+        Conexao nova = conexoes.save(new Conexao(areaId, pessoa.id(), nivel, LocalDateTime.now(relogio), expiraEm));
         return resumo(nova, pessoa);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ConexaoResumo> listar(Long donoId, Long areaId) {
-        exigirDono(donoId, areaId);
+        exigirGerirConexoes(donoId, areaId);
         return conexoes.findByAreaIdOrderByCriadaEmAsc(areaId).stream().map(this::resumo).toList();
     }
 
@@ -80,7 +100,7 @@ public class ConexaoService implements ConexaoPort {
     @Transactional(readOnly = true)
     public ConexaoResumo buscar(Long donoId, Long conexaoId) {
         Conexao conexao = carregar(conexaoId);
-        exigirDono(donoId, conexao.getAreaId());
+        exigirGerirConexoes(donoId, conexao.getAreaId());
         return resumo(conexao);
     }
 
@@ -88,7 +108,7 @@ public class ConexaoService implements ConexaoPort {
     @Transactional
     public ConexaoResumo alterarNivel(Long donoId, Long conexaoId, NivelPermissao nivel) {
         Conexao conexao = carregar(conexaoId);
-        exigirDono(donoId, conexao.getAreaId());
+        exigirGerirConexoes(donoId, conexao.getAreaId());
         if (nivel == null) {
             throw new ConexaoInvalidaException("Escolha o nível de acesso.");
         }
@@ -100,7 +120,7 @@ public class ConexaoService implements ConexaoPort {
     @Transactional
     public void revogar(Long donoId, Long conexaoId) {
         Conexao conexao = carregar(conexaoId);
-        exigirDono(donoId, conexao.getAreaId());
+        exigirGerirConexoes(donoId, conexao.getAreaId());
         eventos.publishEvent(new ConexaoRevogadaEvent(conexao.getAreaId(), conexao.getPessoaId(), donoId));
         conexoes.delete(conexao);
     }
@@ -109,14 +129,14 @@ public class ConexaoService implements ConexaoPort {
     @Transactional(readOnly = true)
     public List<Long> colaboradoresDaArea(Long areaId) {
         return conexoes.findByAreaIdOrderByCriadaEmAsc(areaId).stream()
-                .filter(c -> c.getNivel() == NivelPermissao.COLABORADOR)
+                .filter(c -> c.getNivel() != NivelPermissao.VISUALIZADOR)
                 .map(Conexao::getPessoaId)
                 .toList();
     }
 
-    private AreaResumo exigirDono(Long donoId, Long areaId) {
+    private AreaResumo exigirGerirConexoes(Long donoId, Long areaId) {
         AreaResumo area = areas.buscar(donoId, areaId); // falha com 403/404 se a pessoa nem enxerga a Área
-        politica.exigirDono(donoId, area);
+        politica.exigirGerirConexoes(donoId, area);
         return area;
     }
 

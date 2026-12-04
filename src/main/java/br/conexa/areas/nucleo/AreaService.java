@@ -109,6 +109,12 @@ public class AreaService implements AreaPort {
         areas.delete(area);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Long donoDaArea(Long areaId) {
+        return donoDe(carregar(areaId));
+    }
+
     private Area carregar(Long areaId) {
         return areas.findById(areaId).orElseThrow(() -> new AreaNaoEncontradaException(areaId));
     }

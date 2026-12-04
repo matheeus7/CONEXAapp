@@ -21,4 +21,7 @@ public interface AreaPort {
     AreaResumo renomear(Long pessoaId, Long areaId, String novoNome);
 
     void excluir(Long pessoaId, Long areaId);
+
+    /** Dono da Área, sem verificação de acesso. Uso interno de outros componentes (ex.: expiração de Conexões). */
+    Long donoDaArea(Long areaId);
 }

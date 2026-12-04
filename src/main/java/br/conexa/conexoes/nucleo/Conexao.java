@@ -26,21 +26,37 @@ public class Conexao {
     private Long pessoaId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 12)
+    @Column(nullable = false, length = 20)
     private NivelPermissao nivel;
 
     @Column(name = "criada_em", nullable = false)
     private LocalDateTime criadaEm;
 
+    @Column(name = "expira_em")
+    private LocalDateTime expiraEm;
+
     protected Conexao() {
     }
 
     public Conexao(Long areaId, Long pessoaId, NivelPermissao nivel, LocalDateTime criadaEm) {
+        this(areaId, pessoaId, nivel, criadaEm, null);
+    }
+
+    public Conexao(Long areaId, Long pessoaId, NivelPermissao nivel, LocalDateTime criadaEm,
+                   LocalDateTime expiraEm) {
         this.areaId = areaId;
         this.pessoaId = pessoaId;
         this.nivel = nivel;
         this.criadaEm = criadaEm;
+        this.expiraEm = expiraEm;
     }
+
+    /** Expirada a partir do instante de expiração (inclusive). Sem data, nunca expira. */
+    public boolean estaExpirada(LocalDateTime agora) {
+        return expiraEm != null && !agora.isBefore(expiraEm);
+    }
+
+    public LocalDateTime getExpiraEm() { return expiraEm; }
 
     public void alterarNivel(NivelPermissao novo) { this.nivel = novo; }
 

@@ -11,7 +11,9 @@ import br.conexa.conexoes.nucleo.ConexaoRepositorio;
 import br.conexa.conexoes.nucleo.PoliticaDeAcessoService;
 import br.conexa.conexoes.porta.AcessoNegadoException;
 import br.conexa.conexoes.porta.NivelPermissao;
+import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,7 +22,7 @@ import org.junit.jupiter.api.Test;
 /** A matriz de permissões (RF09): dono, Colaborador, Visualizador e quem não tem conexão. */
 class PoliticaDeAcessoServiceTest {
 
-    static final Long ANA = 1L, BRUNO = 2L, CARLA = 3L, DIOGO = 4L;
+    static final Long ANA = 1L, BRUNO = 2L, CARLA = 3L, DIOGO = 4L, EDUARDO = 5L, FERNANDA = 6L;
     static final AreaResumo FACULDADE = new AreaResumo(100L, "Faculdade", ANA, LocalDateTime.of(2026, 11, 1, 9, 0));
 
     ConexaoRepositorio conexoes = mock(ConexaoRepositorio.class);
@@ -33,6 +35,37 @@ class PoliticaDeAcessoServiceTest {
         when(conexoes.findByAreaIdAndPessoaId(100L, CARLA)).thenReturn(Optional.of(
                 new Conexao(100L, CARLA, NivelPermissao.VISUALIZADOR, LocalDateTime.now())));
         when(conexoes.findByAreaIdAndPessoaId(100L, DIOGO)).thenReturn(Optional.empty());
+        when(conexoes.findByAreaIdAndPessoaId(100L, EDUARDO)).thenReturn(Optional.of(
+                new Conexao(100L, EDUARDO, NivelPermissao.RESPONSAVEL, LocalDateTime.now())));
+        when(conexoes.findByAreaIdAndPessoaId(100L, FERNANDA)).thenReturn(Optional.of(
+                new Conexao(100L, FERNANDA, NivelPermissao.ADMINISTRADOR, LocalDateTime.now())));
+    }
+
+    @Test
+    @DisplayName("CT-091 Responsável lê e pode receber tarefa, mas não escreve nem gere conexões")
+    void responsavel() {
+        assertThat(politica.podeVer(EDUARDO, FACULDADE)).isTrue();
+        assertThat(politica.podeSerResponsavel(EDUARDO, FACULDADE)).isTrue();
+        assertThat(politica.podeEscrever(EDUARDO, FACULDADE)).isFalse();
+        assertThat(politica.podeGerirConexoes(EDUARDO, FACULDADE)).isFalse();
+    }
+
+    @Test
+    @DisplayName("CT-092 Administrador gere conexões, mas não renomeia nem exclui a Área")
+    void administrador() {
+        assertThat(politica.podeGerirConexoes(FERNANDA, FACULDADE)).isTrue();
+        assertThat(politica.podeEscrever(FERNANDA, FACULDADE)).isTrue();
+        assertThat(politica.podeSerResponsavel(FERNANDA, FACULDADE)).isTrue();
+        assertThatThrownBy(() -> politica.exigirDono(FERNANDA, FACULDADE)).isInstanceOf(AcessoNegadoException.class);
+    }
+
+    @Test
+    @DisplayName("CT-093 Colaborador não gere conexões; o dono gere")
+    void geracaoDeConexoes() {
+        assertThat(politica.podeGerirConexoes(BRUNO, FACULDADE)).isFalse();
+        assertThat(politica.podeGerirConexoes(ANA, FACULDADE)).isTrue();
+        assertThatThrownBy(() -> politica.exigirGerirConexoes(BRUNO, FACULDADE))
+                .isInstanceOf(AcessoNegadoException.class);
     }
 
     @Test
@@ -61,6 +94,19 @@ class PoliticaDeAcessoServiceTest {
         assertThat(politica.podeSerResponsavel(BRUNO, FACULDADE)).isTrue();
         assertThat(politica.ehDono(BRUNO, FACULDADE)).isFalse();
         assertThatThrownBy(() -> politica.exigirDono(BRUNO, FACULDADE)).isInstanceOf(AcessoNegadoException.class);
+    }
+
+    @Test
+    @DisplayName("CT-094 conexão expirada não dá acesso")
+    void conexaoExpirada() {
+        LocalDateTime agora = LocalDateTime.of(2026, 12, 1, 10, 0);
+        PoliticaDeAcessoService comRelogio = new PoliticaDeAcessoService(conexoes,
+                Clock.fixed(agora.toInstant(ZoneOffset.UTC), ZoneOffset.UTC));
+        when(conexoes.findByAreaIdAndPessoaId(100L, EDUARDO)).thenReturn(Optional.of(
+                new Conexao(100L, EDUARDO, NivelPermissao.COLABORADOR, agora.minusDays(3), agora.minusDays(1))));
+
+        assertThat(comRelogio.podeVer(EDUARDO, FACULDADE)).isFalse();
+        assertThat(comRelogio.podeEscrever(EDUARDO, FACULDADE)).isFalse();
     }
 
     @Test

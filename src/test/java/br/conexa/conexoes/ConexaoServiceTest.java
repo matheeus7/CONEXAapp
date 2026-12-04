@@ -152,6 +152,19 @@ class ConexaoServiceTest {
     }
 
     @Test
+    @DisplayName("CT-095 conexão vencida é revogada e as tarefas dela voltam ao dono")
+    void revogarExpiradas() {
+        Conexao vencida = new Conexao(AREA, BRUNO, NivelPermissao.COLABORADOR, AGORA.minusDays(3), AGORA.minusDays(1));
+        when(conexoes.findByExpiraEmLessThanEqual(AGORA)).thenReturn(List.of(vencida));
+        when(areas.donoDaArea(AREA)).thenReturn(ANA);
+
+        servico.revogarExpiradas();
+
+        verify(eventos).publishEvent(new ConexaoRevogadaEvent(AREA, BRUNO, ANA));
+        verify(conexoes).delete(vencida);
+    }
+
+    @Test
     @DisplayName("só Colaboradores entram na lista de candidatos a responsável")
     void colaboradores() {
         when(conexoes.findByAreaIdOrderByCriadaEmAsc(AREA)).thenReturn(List.of(

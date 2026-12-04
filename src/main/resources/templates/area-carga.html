@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" th:replace="~{fragments/casca :: casca('Carga da equipe', 'radar', ~{::conteudo})}">
+<body>
+<main class="principal" id="conteudo" tabindex="-1" th:fragment="conteudo">
+  <div class="cabeca">
+    <div>
+      <h1 id="titulo-pagina">Carga da equipe</h1>
+      <p>Compara as tarefas pendentes de cada pessoa que pode ser responsável nesta Área.</p>
+    </div>
+    <a class="btn" th:href="@{/areas/{id}(id=${areaId})}">Voltar à Área</a>
+  </div>
+
+  <div class="caixa" th:if="${comparacao.sugestao != null}" role="status">
+    <p><strong>Sugestão:</strong> considere redistribuir tarefas de
+      <span th:text="${comparacao.sugestao.origemNome}">Origem</span> para
+      <span th:text="${comparacao.sugestao.destinoNome}">Destino</span>.</p>
+    <p class="fraco">Esta é uma recomendação. Nada é alterado automaticamente.</p>
+  </div>
+
+  <div class="caixa">
+    <h2>Pessoas</h2>
+    <p class="fraco" th:if="${comparacao.pessoas.isEmpty()}">Nenhuma pessoa pode ser responsável nesta Área ainda.</p>
+    <ul class="lista-areas" th:unless="${comparacao.pessoas.isEmpty()}">
+      <li th:each="p : ${comparacao.pessoas}">
+        <strong th:text="${p.nome}">Nome</strong>
+        <span class="fraco" th:text="${p.tarefasPendentes} + ' tarefa(s) pendente(s)'">0 tarefas</span>
+        <p class="indice-valor"><span th:text="${p.indice}">0</span><small>/100</small></p>
+        <progress class="indice-barra" max="100" th:value="${p.indice}"
+                  th:attr="aria-label='Carga de ' + ${p.nome} + ' ' + ${p.indice} + ' de 100'"></progress>
+      </li>
+    </ul>
+  </div>
+</main>
+</body>
+</html>

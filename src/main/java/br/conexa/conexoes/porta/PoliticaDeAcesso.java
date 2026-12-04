@@ -17,6 +17,9 @@ public interface PoliticaDeAcesso {
 
     boolean podeSerResponsavel(Long pessoaId, AreaResumo area);
 
+    /** Conectar, alterar o nível e revogar Conexões: dono e Administradores (RF14). */
+    boolean podeGerirConexoes(Long pessoaId, AreaResumo area);
+
     /** Ids das Áreas de outras pessoas às quais esta pessoa está conectada ("Compartilhadas comigo"). */
     List<Long> areasCompartilhadasCom(Long pessoaId);
 
@@ -26,7 +29,13 @@ public interface PoliticaDeAcesso {
         }
     }
 
-    /** Renomear, excluir a Área e gerenciar Conexões são ações só do dono, mesmo para Colaborador. */
+    default void exigirGerirConexoes(Long pessoaId, AreaResumo area) {
+        if (!podeGerirConexoes(pessoaId, area)) {
+            throw new AcessoNegadoException("Só o dono ou um Administrador pode gerir as conexões da Área " + area.id());
+        }
+    }
+
+    /** Renomear e excluir a Área são ações só do dono, mesmo para Administrador. */
     default void exigirDono(Long pessoaId, AreaResumo area) {
         if (!ehDono(pessoaId, area)) {
             throw new AcessoNegadoException("Só o dono pode alterar a Área " + area.id());

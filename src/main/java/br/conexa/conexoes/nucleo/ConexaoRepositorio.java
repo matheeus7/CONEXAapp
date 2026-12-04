@@ -1,5 +1,6 @@
 package br.conexa.conexoes.nucleo;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,6 +17,8 @@ public interface ConexaoRepositorio extends JpaRepository<Conexao, Long> {
     List<Conexao> findByAreaIdOrderByCriadaEmAsc(Long areaId);
 
     List<Conexao> findByPessoaId(Long pessoaId);
+
+    List<Conexao> findByExpiraEmLessThanEqual(LocalDateTime agora);
 
     @Modifying
     @Query("delete from Conexao c where c.areaId = :areaId")

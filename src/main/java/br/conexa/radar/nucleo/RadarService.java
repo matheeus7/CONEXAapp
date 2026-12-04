@@ -5,7 +5,11 @@ import br.conexa.areas.porta.AreaResumo;
 import br.conexa.conexoes.porta.PoliticaDeAcesso;
 import br.conexa.eventos.porta.EventoPort;
 import br.conexa.eventos.porta.EventoResumo;
+import br.conexa.autenticacao.porta.PessoaResumo;
+import br.conexa.radar.porta.CargaDaPessoa;
+import br.conexa.radar.porta.ComparacaoCarga;
 import br.conexa.radar.porta.IndiceCarga;
+import br.conexa.radar.porta.Sugestao;
 import br.conexa.radar.porta.ItemCarga;
 import br.conexa.radar.porta.RadarPort;
 import br.conexa.tarefas.porta.Prioridade;
@@ -14,6 +18,7 @@ import br.conexa.tarefas.porta.TarefaResumo;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -96,6 +101,48 @@ public class RadarService implements RadarPort {
         return eventos.listarDoPeriodo(pessoaId, agora, agora.plusDays(JANELA_DIAS)).stream()
                 .filter(EventoResumo::emConflito)
                 .toList();
+    }
+
+    /** Diferença de índice, em pontos, a partir da qual o Radar sugere redistribuição (RF15). */
+    static final int LIMIAR_REDISTRIBUICAO = 20;
+
+    @Override
+    @Transactional(readOnly = true)
+    public ComparacaoCarga compararCarga(Long pessoaId, Long areaId) {
+        AreaResumo area = areas.buscar(pessoaId, areaId);
+        politica.exigirVer(pessoaId, area);
+        LocalDateTime agora = LocalDateTime.now(relogio);
+        LocalDateTime urgente = agora.plusDays(URGENCIA_DIAS);
+
+        // Só tarefas pendentes da Área contam: o Radar Compartilhado compara o trabalho dentro da Área
+        List<TarefaResumo> pendentesDaArea = tarefas.listarDaArea(pessoaId, areaId).stream()
+                .filter(t -> !t.concluida())
+                .toList();
+
+        List<CargaDaPessoa> cargas = new ArrayList<>();
+        for (PessoaResumo p : tarefas.responsaveisPossiveis(pessoaId, areaId)) {
+            List<ItemCarga> itens = new ArrayList<>();
+            for (TarefaResumo t : pendentesDaArea) {
+                if (p.id().equals(t.responsavelId())) {
+                    int urgencia = t.prazo().isBefore(agora) ? 2 : (t.prazo().isAfter(urgente) ? 0 : 1);
+                    itens.add(new ItemCarga("Tarefa", t.titulo(), t.prazo(), peso(t.prioridade()), urgencia));
+                }
+            }
+            int soma = itens.stream().mapToInt(ItemCarga::total).sum();
+            int valor = (int) Math.min(100L, (long) soma * fatorDeEscala);
+            cargas.add(new CargaDaPessoa(p.id(), p.nome(), valor, itens.size()));
+        }
+        cargas.sort(Comparator.comparingInt(CargaDaPessoa::indice).reversed());
+
+        Sugestao sugestao = null;
+        if (cargas.size() >= 2) {
+            CargaDaPessoa maior = cargas.get(0);
+            CargaDaPessoa menor = cargas.get(cargas.size() - 1);
+            if (maior.tarefasPendentes() > 0 && maior.indice() - menor.indice() >= LIMIAR_REDISTRIBUICAO) {
+                sugestao = new Sugestao(maior.pessoaId(), maior.nome(), menor.pessoaId(), menor.nome());
+            }
+        }
+        return new ComparacaoCarga(areaId, List.copyOf(cargas), sugestao);
     }
 
     static int peso(Prioridade prioridade) {
